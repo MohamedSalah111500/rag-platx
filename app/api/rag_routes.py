@@ -12,7 +12,7 @@ from app.models.request_models import IngestRequest, AskRequest
 from app.models.response_models import IngestResponse, AskResponse, SourceRecord, SourcesResponse
 from app.pipelines.ingestion_pipeline import ingest
 from app.services.rag_service import ask
-from app.services.pinecone_service import list_sources, delete_source as pinecone_delete_source
+from app.services.pinecone_service import list_sources, delete_tenant, delete_source as pinecone_delete_source
 
 logger = logging.getLogger(__name__)
 
@@ -40,7 +40,6 @@ async def ingest_data(
         chunks_stored = ingest(
             content=body.content,
             tenant_id=tid,
-            data_type=body.data_type.value,
             source_id=body.source_id,
         )
     except Exception as exc:
@@ -70,7 +69,6 @@ async def ask_question(
             question=body.question,
             tenant_id=tid,
             top_k=body.top_k,
-            data_type=body.data_type.value if body.data_type else None,
         )
     except Exception as exc:
         logger.exception("RAG query failed for tenant=%s", tid)
@@ -96,6 +94,19 @@ async def get_sources(
 
     records = [SourceRecord(**s) for s in sources]
     return SourcesResponse(tenant_id=tid, sources=records)
+
+
+@router.delete("", status_code=204)
+async def remove_tenant_data(
+    tenant_id: str = Path(..., description="Unique tenant identifier"),
+):
+    """Delete all vectors for a tenant from Pinecone."""
+    tid = _validate_tenant_id(tenant_id)
+    try:
+        delete_tenant(tid)
+    except Exception as exc:
+        logger.exception("Delete tenant failed for tenant=%s", tid)
+        raise HTTPException(status_code=500, detail=str(exc))
 
 
 @router.delete("/sources/{source_id}", status_code=204)

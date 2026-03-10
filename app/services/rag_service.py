@@ -35,7 +35,6 @@ async def ask(
     question: str,
     tenant_id: str,
     top_k: int = 5,
-    data_type: str | None = None,
 ) -> dict:
     """Full RAG flow:
 
@@ -55,15 +54,12 @@ async def ask(
         query_embedding=query_vec,
         tenant_id=tenant_id,
         top_k=top_k,
-        data_type=data_type,
     )
 
     if not matches:
         return {
-            "tenant_id": tenant_id,
-            "question": question,
             "answer": "I couldn't find any relevant information in your knowledge base.",
-            "sources_used": [],
+            "score": 0.0,
         }
 
     # Step 3 — build context (respect token budget)
@@ -73,18 +69,9 @@ async def ask(
     answer = await generate_answer(question, context)
 
     # Step 5 — return structured response
-    sources = [
-        {
-            "source_id": m["source_id"],
-            "data_type": m["data_type"],
-            "score": round(m["score"], 4),
-        }
-        for m in matches
-    ]
+    best_score = max(m["score"] for m in matches)
 
     return {
-        "tenant_id": tenant_id,
-        "question": question,
         "answer": answer,
-        "sources_used": sources,
+        "score": round(best_score * 100, 2),
     }

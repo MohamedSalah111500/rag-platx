@@ -19,7 +19,6 @@ logger = logging.getLogger(__name__)
 def ingest(
     content: str,
     tenant_id: str,
-    data_type: str,
     source_id: str,
 ) -> int:
     """Run the full ingestion pipeline for a piece of content.
@@ -39,8 +38,8 @@ def ingest(
         return 0
 
     logger.info(
-        "Ingesting %d chunks for tenant=%s type=%s source=%s",
-        len(chunks), tenant_id, data_type, source_id,
+        "Ingesting %d chunks for tenant=%s source=%s",
+        len(chunks), tenant_id, source_id,
     )
 
     # 2. Embed (batched)
@@ -51,7 +50,6 @@ def ingest(
         embeddings=embeddings,
         chunks=chunks,
         tenant_id=tenant_id,
-        data_type=data_type,
         source_id=source_id,
     )
 

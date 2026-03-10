@@ -1,14 +1,9 @@
 """
 Pinecone vector-database service.
 
-Uses a **single index** with metadata-based tenant isolation.  Every vector
+Uses a single index with metadata-based tenant isolation. Every vector
 carries `tenant_id` in its metadata and all queries include a metadata filter
 so that tenants can never see each other's data.
-
-For thousands of tenants this approach scales well because Pinecone handles
-metadata filtering at query time with minimal overhead.  If you need even
-stronger isolation you can use Pinecone *namespaces* (one per tenant) — the
-change is a two-line swap.
 """
 
 from __future__ import annotations
@@ -53,7 +48,6 @@ def upsert_vectors(
     embeddings: list[list[float]],
     chunks: list[str],
     tenant_id: str,
-    data_type: str,
     source_id: str,
 ) -> int:
     """Store embedding vectors with metadata in Pinecone.
@@ -68,7 +62,6 @@ def upsert_vectors(
         vec_id = f"{tenant_id}:{source_id}:{uuid.uuid4().hex[:8]}"
         metadata = {
             "tenant_id": tenant_id,
-            "data_type": data_type,
             "source_id": source_id,
             "chunk_index": i,
             "text": chunk[:1000],  # Pinecone metadata limit safeguard
@@ -93,18 +86,14 @@ def query_vectors(
     query_embedding: list[float],
     tenant_id: str,
     top_k: int = 5,
-    data_type: str | None = None,
 ) -> list[dict]:
     """Query Pinecone for the most relevant chunks, filtered by tenant_id.
 
-    Returns a list of dicts with keys: text, score, source_id, data_type.
+    Returns a list of dicts with keys: text, score, source_id.
     """
     index = _get_index()
 
-    # Build metadata filter — tenant_id is ALWAYS required
     meta_filter = {"tenant_id": {"$eq": tenant_id}}
-    if data_type:
-        meta_filter["data_type"] = {"$eq": data_type}
 
     results = index.query(
         vector=query_embedding,
@@ -120,23 +109,15 @@ def query_vectors(
             "text": meta.get("text", ""),
             "score": match.get("score", 0.0),
             "source_id": meta.get("source_id", ""),
-            "data_type": meta.get("data_type", ""),
-            "timestamp": meta.get("timestamp", ""),
         })
 
     return matches
 
 
 def list_sources(tenant_id: str) -> list[dict]:
-    """List distinct source_ids stored for a tenant.
-
-    Because Pinecone doesn't support aggregation natively, we do a broad
-    metadata-only query and deduplicate in Python.  For large-scale production
-    you'd maintain a separate sources table in a relational DB.
-    """
+    """List distinct source_ids stored for a tenant."""
     index = _get_index()
 
-    # Fetch a sample of vectors to discover sources (zero-vector trick)
     dimension = get_settings().EMBEDDING_DIMENSION
     dummy_vector = [0.0] * dimension
 
@@ -154,7 +135,6 @@ def list_sources(tenant_id: str) -> list[dict]:
         if sid not in source_map:
             source_map[sid] = {
                 "source_id": sid,
-                "data_type": meta.get("data_type", ""),
                 "chunk_count": 0,
             }
         source_map[sid]["chunk_count"] += 1
@@ -162,10 +142,18 @@ def list_sources(tenant_id: str) -> list[dict]:
     return list(source_map.values())
 
 
+def delete_tenant(tenant_id: str) -> None:
+    """Delete all vectors for a given tenant."""
+    index = _get_index()
+    index.delete(
+        filter={"tenant_id": {"$eq": tenant_id}}
+    )
+    logger.info("Deleted all vectors for tenant=%s", tenant_id)
+
+
 def delete_source(tenant_id: str, source_id: str) -> None:
     """Delete all vectors for a given tenant + source."""
     index = _get_index()
-    # Use metadata filter delete (supported on serverless indexes)
     index.delete(
         filter={
             "tenant_id": {"$eq": tenant_id},

@@ -23,9 +23,9 @@ class Settings(BaseSettings):
     EMBEDDING_DIMENSION: int = 384
 
     # --- RAG defaults ---
-    CHUNK_SIZE: int = 512
-    CHUNK_OVERLAP: int = 64
-    TOP_K: int = 5
+    CHUNK_SIZE: int = 256
+    CHUNK_OVERLAP: int = 128
+    TOP_K: int = 10
     MAX_CONTEXT_TOKENS: int = 3000
 
     # --- API ---

@@ -13,15 +13,12 @@ class IngestResponse(BaseModel):
 
 
 class AskResponse(BaseModel):
-    tenant_id: str
-    question: str
     answer: str
-    sources_used: list[dict]
+    score: float
 
 
 class SourceRecord(BaseModel):
     source_id: str
-    data_type: str
     chunk_count: int
 
 
